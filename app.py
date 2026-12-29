@@ -16,15 +16,14 @@ data = pd.read_csv("frames.csv").fillna("")
 with st.expander("Video frames and telemetry (editable)"):
     data = st.data_editor(data, num_rows="dynamic", width="stretch").fillna("")
 
-@st.cache_data(show_spinner="Analysing frames")
+@st.cache_resource(show_spinner="Analysing frames", max_entries=5)
 def run(records):
     db, alerts, logs = agent.analyse(records)
-    return agent.search(db), alerts, logs, agent.summary(db, alerts)
+    return db, alerts, logs, agent.summary(db, alerts)
 
 records = [r for r in data.to_dict("records") if r["time"] and r["description"]]
 try:
-    rows, alerts, logs, summ = run(records)
-    db, _, _ = agent.analyse(records)
+    db, alerts, logs, summ = run(records)
 except ValueError:
     st.error("Check the time column. Use the form 2026-12-29T00:01.")
     st.stop()
