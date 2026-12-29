@@ -103,6 +103,12 @@ def summary(db, alerts):
     return f"Seen: {', '.join(objs) or 'nothing'}. {len(alerts)} alert(s), {sum(a['level']=='HIGH' for a in alerts)} high."
 
 def ask(question, db, alerts):
+    import time
     context = f"Frames: {search(db)}\nAlerts: {alerts}"
-    return llm(f"Answer only from this drone log. If it isn't there, say so.\n{context}\nQuestion: {question}") \
-        or f"AI model unavailable. {summary(db, alerts)}"
+    prompt = f"Answer only from this drone log. If it isn't there, say so.\n{context}\nQuestion: {question}"
+    for wait in (2, 5, 0):
+        answer = llm(prompt)
+        if answer and not answer.startswith("AI call failed"):
+            return answer
+        time.sleep(wait)
+    return f"The AI model is busy or unavailable. Please try again in a minute. {summary(db, alerts)}"
