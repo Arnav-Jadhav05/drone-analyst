@@ -107,7 +107,7 @@ def summary(db, alerts):
 def ask(question, db, alerts):
     import time
     context = f"Frames: {search(db)}\nAlerts: {alerts}"
-    prompt = f"Answer only from this drone log. If it isn't there, say so.\n{context}\nQuestion: {question}"
+    prompt = f"Answer only from this drone log. If it isn't there, say so.\n{context}\nAgent notes: {db.execute('SELECT note FROM notes').fetchall()}\nQuestion: {question}"
     for wait in (2, 5, 0):
         answer = llm(prompt)
         if answer and not answer.startswith("AI call failed"):
