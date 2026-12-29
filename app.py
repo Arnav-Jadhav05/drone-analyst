@@ -29,6 +29,8 @@ except ValueError:
     st.stop()
 
 st.subheader(summ)
+if st.button("One-sentence AI summary"):
+    st.info(agent.ask("Summarise this video in one sentence, mentioning the most serious events.", db, alerts))
 t1, t2, t3, t4 = st.tabs(["Alerts", "Log", "Search frames", "Ask"])
 with t1:
     for a in alerts:
