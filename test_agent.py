@@ -24,3 +24,19 @@ def test_figure_and_van(): assert agent.detect("Hooded figure beside a van") == 
 def test_nobody(): assert agent.detect("Nobody at the gate, no intruder") == []
 def test_leaving_is_not_a_visit(): assert "third" not in text(("09:00", "Red car arrives", ""), ("11:00", "Red car arrives", ""), ("13:00", "Red car leaving", ""))
 def test_empty(): assert agent.analyse([])[1] == []
+
+import video
+from datetime import datetime
+def shot(*objs, details=""):
+    return {"description": "A frame", "details": details,
+            "objects": [{"label": l, "colour": "black", "box_2d": b} for l, b in objs]}
+def messages(results):
+    return [a["message"] for a in agent.analyse(video.to_rows(results, "road", datetime(2026, 12, 29, 0, 1), 1))[1]]
+CAR, BY_CAR, FAR = ("car", [600, 0, 750, 200]), ("person", [650, 210, 700, 240]), ("person", [100, 700, 150, 730])
+
+def test_person_next_to_car(): assert any("next to a vehicle" in m for m in messages([shot(CAR, BY_CAR)]))
+def test_person_far_from_car(): assert not any("next to a vehicle" in m for m in messages([shot(CAR, FAR)]))
+def test_video_loitering(): assert any("loitering" in m for m in messages([shot(FAR)] * 4))
+def test_video_guard_dismissed(): assert messages([shot(FAR, details="Security guard in uniform")]) == []
+def test_bad_box_ignored(): assert video.clean([{"label": "car", "box_2d": [1, 2]}]) == []
+def test_every_alert_has_action(): assert all(a["action"] for a in alerts)

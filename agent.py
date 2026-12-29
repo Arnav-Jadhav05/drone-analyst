@@ -7,6 +7,13 @@ OBJECTS = {"person": r"\b(person|people|man|woman|someone|guard|watchman|intrude
            "animal": r"\b(dog|cat|cow)\b", "fire": r"\b(fire|smoke|flames)\b"}
 KNOWN = r"\b(uniform|staff|resident|guard|watchman|registered|known plate)\b"
 NEGATED = r"\b(no|not|without)( in| a| an| wearing)? (one|person|people|intruder|vehicles?|smoke|fire|uniform|staff|resident|guard)\b"
+ACTIONS = (("Smoke or fire", "Check the area now and call the fire service."),
+           ("loitering", "Send the guard to check, and keep the drone on the person."),
+           ("next to a vehicle", "Send the guard to check the vehicle now."),
+           ("Unidentified person", "Check the live feed and confirm who it is."),
+           ("Gate open", "Close and lock the gate."),
+           ("third time", "Confirm the vehicle is expected."),
+           ("Unidentified", "Check the number plate against known vehicles."))
 LOITER_MIN, EPISODE_GAP, VISIT_GAP = 2, 5, 10  # minutes
 
 def llm(prompt):
@@ -41,14 +48,15 @@ def analyse(frames):
     db.execute("CREATE TABLE idx(time TEXT, zone TEXT, object TEXT, description TEXT)")
     alerts, logs, episodes, vehicles = [], [], {}, {}
     def alert(level, f, msg, why):
-        alerts.append(dict(level=level, time=f["time"], message=msg, why=why))
+        alerts.append(dict(level=level, time=f["time"], message=msg, why=why,
+                           action=next(a for k, a in ACTIONS if k in msg)))
     for f in sorted(frames, key=lambda f: f["time"]):
         now = datetime.fromisoformat(f["time"])
         night = now.hour >= 22 or now.hour < 6
         zone, desc = f["zone"], f["description"]
         closer = f.get("closer_look") or ""
         where = f"at {zone}, {now:%H:%M}"
-        found = detect(desc)
+        found = f["objects"] if "objects" in f else detect(desc)  # video frames arrive labelled
         for obj in found or ["nothing"]:
             db.execute("INSERT INTO idx VALUES(?,?,?,?)", (f["time"], zone, obj, desc))
         if found: logs.append(f"{desc} ({where})")
@@ -71,6 +79,9 @@ def analyse(frames):
                 else:
                     alert("MEDIUM", f, f"Unidentified person {where}",
                           f"Second look: {closer or 'still unclear'}")
+            if night and not e["known"] and f.get("near_vehicle") and not e.get("at_vehicle"):
+                e["at_vehicle"] = True
+                alert("HIGH", f, f"Unidentified person next to a vehicle {where}", "Person and vehicle are side by side at night")
             mins = (now - e["start"]).total_seconds() / 60
             if night and not e["known"] and not e["loitered"] and mins >= LOITER_MIN:
                 e["loitered"] = True
@@ -78,9 +89,10 @@ def analyse(frames):
         for kind in ("truck", "car"):
             if kind not in found: continue
             colour = re.search(r"\b(blue|red|white|black|silver|grey)\b", desc.lower())
-            name = f"{colour[0] if colour else 'unknown colour'} {kind}"
+            seen = f.get("colours", {}).get(kind)
+            name = f"{seen or (colour[0] if colour else 'unknown colour')} {kind}"
             v = vehicles.get(name)
-            if re.search(r"\b(leaving|leaves|exits)\b", desc.lower()):
+            if "objects" not in f and re.search(r"\b(leaving|leaves|exits)\b", desc.lower()):
                 continue
             if not v or (now - v["last"]).total_seconds() / 60 > VISIT_GAP:
                 visits = v["visits"] + 1 if v else 1
