@@ -40,3 +40,6 @@ def test_video_loitering(): assert any("loitering" in m for m in messages([shot(
 def test_video_guard_dismissed(): assert messages([shot(FAR, details="Security guard in uniform")]) == []
 def test_bad_box_ignored(): assert video.clean([{"label": "car", "box_2d": [1, 2]}]) == []
 def test_every_alert_has_action(): assert all(a["action"] for a in alerts)
+def test_crowd_is_not_loitering():
+    got = messages([shot(*[("person", [100, x, 150, x + 30]) for x in (100, 300, 500, 700)])] * 4)
+    assert got == ["Several people at road, 00:01"]

@@ -7,7 +7,8 @@ OBJECTS = {"person": r"\b(person|people|man|woman|someone|guard|watchman|intrude
            "animal": r"\b(dog|cat|cow)\b", "fire": r"\b(fire|smoke|flames)\b"}
 KNOWN = r"\b(uniform|staff|resident|guard|watchman|registered|known plate)\b"
 NEGATED = r"\b(no|not|without)( in| a| an| wearing)? (one|person|people|intruder|vehicles?|smoke|fire|uniform|staff|resident|guard)\b"
-ACTIONS = (("Smoke or fire", "Check the area now and call the fire service."),
+ACTIONS = (("Several people", "Check the live feed: a group is on site at night."),
+           ("Smoke or fire", "Check the area now and call the fire service."),
            ("loitering", "Send the guard to check, and keep the drone on the person."),
            ("next to a vehicle", "Send the guard to check the vehicle now."),
            ("Unidentified person", "Check the live feed and confirm who it is."),
@@ -70,10 +71,14 @@ def analyse(frames):
             if not e or new_face or (now - e["last"]).total_seconds() / 60 > EPISODE_GAP:
                 e = episodes[zone] = dict(start=now, known=False, loitered=False, checked=False)
             e["last"] = now
+            people = sum(o["label"] == "person" for o in f.get("boxes", []))
+            if people >= 4: e["crowd"] = True  # a group: can't tell who stayed
             if known(desc): e["known"] = True
             if night and not e["known"] and not e["checked"]:
                 e["checked"] = True  # second look before alarming
-                if known(closer):
+                if e.get("crowd"):
+                    alert("MEDIUM", f, f"Several people {where}", "A group at night; individuals are not tracked, so loitering is not judged")
+                elif known(closer):
                     e["known"] = True
                     logs.append(f"Second look {where}: {closer}. No alert.")
                 else:
@@ -83,7 +88,7 @@ def analyse(frames):
                 e["at_vehicle"] = True
                 alert("HIGH", f, f"Unidentified person next to a vehicle {where}", "Person and vehicle are side by side at night")
             mins = (now - e["start"]).total_seconds() / 60
-            if night and not e["known"] and not e["loitered"] and mins >= LOITER_MIN:
+            if night and not e["known"] and not e["loitered"] and not e.get("crowd") and mins >= LOITER_MIN:
                 e["loitered"] = True
                 alert("HIGH", f, f"Person loitering {where}", f"Present {mins:.0f} min at night, not identified")
         for kind in ("truck", "car"):
