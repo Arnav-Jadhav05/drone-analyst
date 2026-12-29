@@ -92,6 +92,8 @@ def analyse(frames):
                 if night and not (known(desc) or known(closer)):
                     alert("MEDIUM", f, f"Unidentified {name} {where}", f"Second look: {closer or 'still unclear'}")
             v["last"] = now
+    db.execute("CREATE TABLE notes(note TEXT)")
+    db.executemany("INSERT INTO notes VALUES(?)", [(n,) for n in logs])
     return db, alerts, logs
 
 def search(db, obj=None, start="", end="9999"):
