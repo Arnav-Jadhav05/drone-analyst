@@ -20,8 +20,9 @@ def llm(prompt):
     try:
         with urllib.request.urlopen(req, timeout=20) as r:
             return json.load(r)["candidates"][0]["content"]["parts"][0]["text"].strip()
-    except Exception:
-        return None  # rules keep working if the model is down
+    except Exception as e:
+        detail = e.read().decode()[:300] if hasattr(e, "read") else str(e)
+        return f"AI call failed: {detail}"
 
 def detect(text):
     t = re.sub(NEGATED, "", text.lower())
